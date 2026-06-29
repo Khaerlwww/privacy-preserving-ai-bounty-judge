@@ -89,61 +89,32 @@ The old workshop flow made every answer public immediately, so later participant
 
 ## Advanced Track: Ritual-Native Hidden Submissions
 
-A stronger Ritual-native design can keep plaintext answers hidden until the AI judging step completes.
+The advanced track is implemented as an additive contract boundary that does **not** break the required commit-reveal flow:
+
+- `hardhat/contracts/EncryptedAIJudge.sol` stores encrypted submission metadata only.
+- `hardhat/contracts/interfaces/IRitualJudgeAdapter.sol` defines the adapter boundary for a production Ritual TEE bridge or a local mock.
+- `hardhat/test/EncryptedAIJudgeAdvancedTrack.t.sol` proves the mock flow: encrypted submission, no plaintext storage, deadline gates, adapter-only result submission, and winner finalization after a valid result.
+- `docs/ADVANCED_RITUAL_TEE.md` contains the full markdown diagram, plaintext lifecycle, on-chain/off-chain storage split, TEE batch judging flow, fallback behavior, test plan, trust assumptions, limitations, and advanced reflection.
+
+Short flow:
 
 ```text
-Participant
-  ↓ encrypt answer for Ritual TEE / key flow
-Off-chain encrypted storage
-  ↓ encryptedAnswerRef + ciphertextHash
-Smart contract
-  ↓ judgeAll()
-Ritual TEE executor
-  ↓ decrypt all answers privately
-Batch LLM judging
-  ↓ winnerIndex + ranking + revealed bundle hash
-Smart contract finalization
+Client encrypts answer locally
+↓
+Off-chain encrypted blob storage
+↓
+EncryptedAIJudge stores commitment + URI/hash metadata only
+↓
+Owner requests one Ritual TEE batch judging job after deadline
+↓
+TEE decrypts all ciphertexts privately and builds one LLM prompt
+↓
+Adapter submits resultHash + resultURI + winnerIndex
+↓
+Owner finalizes winner after reviewing the verifiable result
 ```
 
-### Plaintext Location
-
-Plaintext answers should exist only:
-
-1. on the participant's local machine before encryption;
-2. inside the Ritual TEE during private judging;
-3. in the final revealed bundle if the protocol chooses to publish all answers after judging.
-
-Plaintext should not be stored on-chain during the submission phase.
-
-### On-Chain Storage
-
-The contract stores:
-
-- bounty metadata and deadlines;
-- participant address;
-- encrypted answer reference, such as `ipfs://...` or `storage-ref://...`;
-- ciphertext hash;
-- final winner index;
-- final revealed bundle reference and hash.
-
-Large plaintext answers should not be stored in contract storage because it is expensive and public.
-
-### Off-Chain Storage
-
-Off-chain storage contains encrypted answer blobs or encrypted answer bundles. The storage layer can be IPFS, Arweave, object storage, or a Ritual-compatible private storage flow. The contract commits to the off-chain data through hashes.
-
-### Batch LLM Judging
-
-The Ritual TEE receives all encrypted references in one judging request. It decrypts all submissions privately, builds one prompt containing every valid answer and the rubric, and sends that single batch to the LLM. The LLM returns a ranking, scores, reasons, and a recommended winner.
-
-### Final Reveal
-
-After judging, the system can publish either:
-
-- all plaintext answers in a revealed bundle; or
-- a reference to the revealed bundle plus `revealedAnswersHash`.
-
-The contract verifies the final bundle by storing the hash. This gives public auditability without exposing answers before judging.
+Plaintext answers are never sent to the advanced-track contract. They exist only on the participant device, temporarily inside the Ritual TEE during batch judging, and optionally in a post-judging disclosure bundle if the bounty policy requires public auditability.
 
 ## Reflection
 

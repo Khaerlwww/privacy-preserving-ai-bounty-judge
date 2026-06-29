@@ -4,10 +4,14 @@ This repository extends the Ritual Chain workshop bounty judge into a secure com
 
 ## Project Overview
 
-- `hardhat/contracts/AIJudge.sol` — production-quality commit-reveal bounty contract.
+- `hardhat/contracts/AIJudge.sol` — production-quality required-track commit-reveal bounty contract.
+- `hardhat/contracts/EncryptedAIJudge.sol` — advanced-track encrypted-submission contract that stores ciphertext metadata only.
+- `hardhat/contracts/interfaces/IRitualJudgeAdapter.sol` — clean adapter boundary for Ritual TEE judging or local mock execution.
 - `hardhat/test/AIJudgeCommitReveal.t.sol` — Foundry tests for valid and invalid commit/reveal flows.
+- `hardhat/test/EncryptedAIJudgeAdvancedTrack.t.sol` — Foundry tests for hidden submissions, mock adapter results, and finalization.
 - `web/` — workshop frontend updated to create commit/reveal bounties, submit commitments, reveal answers, and batch revealed submissions for AI judging.
-- `ARCHITECTURE.md` — architecture note and reflection response.
+- `ARCHITECTURE.md` — required-track architecture note and reflection response.
+- `docs/ADVANCED_RITUAL_TEE.md` — Ritual-native TEE architecture, markdown diagram, test plan, trust assumptions, and mock fallback behavior.
 
 ## Bounty Lifecycle
 
@@ -81,6 +85,19 @@ If the recomputed hash does not match the stored commitment, the reveal reverts.
 
 `judgeAll(uint256 bountyId, bytes calldata llmInput)` is callable only by the bounty owner after the reveal phase is complete. The frontend/off-chain Ritual workflow prepares `llmInput` from valid revealed submissions only, so all submissions are judged in one batch request instead of one LLM call per answer. The contract stores the batch review bytes in `aiReview` and marks the bounty as judged. The AI result is advisory; the owner still chooses the final winner through `finalizeWinner()`.
 
+
+## Advanced Track: Ritual TEE Hidden Submissions
+
+This repo also includes an advanced-track design and contract boundary for Ritual-native hidden submissions:
+
+- `EncryptedAIJudge` accepts encrypted submission metadata only: participant address, commitment hash, encrypted answer URI, and ciphertext hash.
+- Plaintext answers are never sent to the contract and are never emitted in events.
+- `IRitualJudgeAdapter` represents the production bridge to Ritual TEE execution; the local Foundry suite uses `MockRitualJudgeAdapter` so tests can run without a live Ritual SDK job.
+- The intended Ritual flow decrypts every valid ciphertext inside a TEE, builds one prompt containing all answers and the rubric, asks the LLM to rank the full batch, then returns `resultHash`, `resultURI`, and `winnerIndex` to the contract.
+- `finalizeWinner()` can pay only after an authorized adapter has submitted a verifiable batch result.
+
+See [`docs/ADVANCED_RITUAL_TEE.md`](docs/ADVANCED_RITUAL_TEE.md) for the full architecture diagram, on-chain/off-chain storage split, plaintext lifecycle, trust assumptions, limitations, fallback behavior, and test plan.
+
 ## Deployment
 
 From the Hardhat workspace:
@@ -142,6 +159,12 @@ The implemented Foundry suite covers:
 - finalize success and payout
 - invalid winner index rejection
 - unrevealed winner rejection
+- encrypted submission acceptance
+- plaintext-not-stored invariant
+- invalid encrypted payload rejection
+- unauthorized Ritual result rejection
+- mock adapter batch judging request
+- advanced-track finalization after valid result
 
 ## Security Considerations
 
@@ -159,6 +182,7 @@ The implemented Foundry suite covers:
 
 - Plaintext answers become public during the reveal phase in the required commit-reveal track.
 - Participants must keep their answer and salt until the reveal phase; losing either makes the commitment unrevealable.
-- AI judging is represented by a single batch `llmInput`/review bytes payload. The contract does not parse model output or automatically pay from AI output.
-- The human owner remains responsible for selecting the final winner from the valid revealed submissions.
-- For a stronger privacy model where answers stay hidden until after judging, see the Ritual-native TEE design in `ARCHITECTURE.md`.
+- Required-track AI judging is represented by a single batch `llmInput`/review bytes payload. The required contract does not parse model output or automatically pay from AI output.
+- Advanced-track hidden submissions use an adapter-submitted `resultHash`/`resultURI`/`winnerIndex`; the contract still relies on the configured adapter for proof verification.
+- The human owner remains responsible for selecting/finalizing the final winner after reviewing the valid judging result.
+- For a stronger privacy model where answers stay hidden until after judging, see the Ritual-native TEE design in `docs/ADVANCED_RITUAL_TEE.md`.
