@@ -11,7 +11,7 @@ export const aiJudgeAbiConst = aiJudgeAbi;
 
 const rawAddress = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS?.trim();
 
-/** Deployed SimpleAIBountyJudge address, or `undefined` if not configured. */
+/** Deployed AIJudge address, or `undefined` if not configured. */
 export const contractAddress: Address | undefined =
   rawAddress && /^0x[0-9a-fA-F]{40}$/.test(rawAddress)
     ? (rawAddress as Address)

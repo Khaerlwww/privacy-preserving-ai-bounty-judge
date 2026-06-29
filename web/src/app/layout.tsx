@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "AI Bounty Judge",
   description:
-    "Submit answers to a bounty. After the deadline, Ritual AI ranks all submissions. The bounty owner finalizes the winner.",
+    "Submit commitments first, reveal answers after the submission deadline, then batch-judge valid revealed answers before finalization.",
 };
 
 export default function RootLayout({

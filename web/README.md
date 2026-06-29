@@ -1,9 +1,8 @@
 # AI Bounty Judge
 
-A workshop-demo frontend for the **Ritual Chain** `SimpleAIBountyJudge` contract.
+A workshop-demo frontend for the **Ritual Chain** commit-reveal `AIJudge` contract.
 
-> Submit answers to a bounty. After the deadline, Ritual AI ranks all
-> submissions. The bounty owner finalizes the winner.
+> Submit commitments first, reveal answers after the submission deadline, then batch-judge valid revealed answers. The bounty owner finalizes the winner.
 
 Built with **Next.js (App Router) · TypeScript · Tailwind CSS · wagmi · viem**.
 
@@ -11,18 +10,16 @@ Built with **Next.js (App Router) · TypeScript · Tailwind CSS · wagmi · viem
 
 ## Product flow
 
-1. A bounty owner **creates a bounty** with a title, rubric, deadline, and reward.
-2. Participants **submit answers** before the deadline.
-3. After the deadline, the owner clicks **Judge All Submissions**.
-4. The frontend gathers all submissions, builds one Ritual LLM request, encodes
-   it as `llmInput`, and calls `judgeAll(bountyId, llmInput)`.
-5. The contract stores/emits the **AI review**.
-6. The owner reads the AI review and clicks **Finalize Winner** with the chosen
-   `winnerIndex`.
-7. The contract pays the winner.
+1. A bounty owner **creates a bounty** with a title, rubric, submission deadline, reveal deadline, and reward.
+2. Participants locally compute `keccak256(answer, salt, wallet, bountyId)` and **submit only the commitment**.
+3. During the reveal phase, participants reveal the exact answer and salt.
+4. After the reveal deadline, the owner clicks **Judge Revealed Answers**.
+5. The frontend gathers only revealed submissions, builds one Ritual LLM request, encodes it as `llmInput`, and calls `judgeAll(bountyId, llmInput)`.
+6. The contract stores/emits the **AI review**.
+7. The owner reads the AI review and clicks **Finalize Winner** with the chosen `winnerIndex`.
+8. The contract pays the winner.
 
-> AI review is advisory. The bounty owner finalizes the winner. All submissions
-> are judged together after the deadline. Only one winner receives the reward.
+> AI review is advisory. The bounty owner finalizes the winner. Only valid revealed answers are judged together after the reveal deadline. Only one winner receives the reward.
 
 ---
 
@@ -36,7 +33,7 @@ cp .env.example .env.local
 
 | Variable | Purpose |
 | --- | --- |
-| `NEXT_PUBLIC_CONTRACT_ADDRESS` | Deployed `SimpleAIBountyJudge` address. The UI shows a banner until this is set. |
+| `NEXT_PUBLIC_CONTRACT_ADDRESS` | Deployed `AIJudge` address. The UI shows a banner until this is set. |
 | `NEXT_PUBLIC_RITUAL_RPC_URL` | Ritual Chain JSON-RPC endpoint. |
 | `NEXT_PUBLIC_RITUAL_CHAIN_ID` | Numeric chain id (default `1979`). |
 | `NEXT_PUBLIC_RITUAL_EXECUTOR_ADDRESS` | LLM executor / precompile-callback address used when encoding `judgeAll` input. Defaults to the LLM precompile `0x…0802`. |

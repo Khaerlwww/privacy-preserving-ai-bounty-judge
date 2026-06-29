@@ -21,10 +21,8 @@ import {
 
 const explorerBase = ritualChain.blockExplorers?.default.url;
 
-/** Default datetime-local value = now + 1 hour, in the input's expected format. */
-function defaultDeadline(): string {
-  const d = new Date(Date.now() + 60 * 60 * 1000);
-  // Strip seconds/tz to YYYY-MM-DDTHH:mm in local time.
+function defaultDateTime(hoursFromNow: number): string {
+  const d = new Date(Date.now() + hoursFromNow * 60 * 60 * 1000);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
     d.getHours(),
@@ -35,11 +33,11 @@ export function CreateBountyForm({ onCreated }: { onCreated?: (bountyId: bigint)
   const { isConnected } = useAccount();
   const [title, setTitle] = useState("");
   const [rubric, setRubric] = useState("");
-  const [deadline, setDeadline] = useState(defaultDeadline());
+  const [submissionDeadline, setSubmissionDeadline] = useState(defaultDateTime(1));
+  const [revealDeadline, setRevealDeadline] = useState(defaultDateTime(2));
   const [reward, setReward] = useState("");
   const [createdId, setCreatedId] = useState<bigint | null>(null);
 
-  // Once confirmed, pull the new bountyId out of the BountyCreated event log.
   const tx = useWriteTx((receipt) => {
     try {
       const logs = parseEventLogs({
@@ -57,37 +55,38 @@ export function CreateBountyForm({ onCreated }: { onCreated?: (bountyId: bigint)
     }
   });
 
-  // Pure, render-safe validation (no clock reads here — see handleSubmit).
   const validation = useMemo(() => {
     if (!title.trim()) return "Title is required.";
     if (!rubric.trim()) return "Rubric is required.";
-    if (!deadline) return "Pick a deadline.";
-    const ts = new Date(deadline).getTime();
-    if (!Number.isFinite(ts)) return "Invalid deadline.";
-    if (reward !== "") {
-      try {
-        parseEther(reward);
-      } catch {
-        return "Reward must be a valid number.";
-      }
+    if (!submissionDeadline) return "Pick a submission deadline.";
+    if (!revealDeadline) return "Pick a reveal deadline.";
+    const submissionMs = new Date(submissionDeadline).getTime();
+    const revealMs = new Date(revealDeadline).getTime();
+    if (!Number.isFinite(submissionMs) || !Number.isFinite(revealMs)) return "Invalid deadline.";
+    if (revealMs <= submissionMs) return "Reveal deadline must be after submission deadline.";
+    try {
+      const parsed = parseEther(reward.trim());
+      if (parsed <= 0n) return "Reward must be greater than zero.";
+    } catch {
+      return "Reward must be a valid number.";
     }
     return null;
-  }, [title, rubric, deadline, reward]);
+  }, [title, rubric, submissionDeadline, revealDeadline, reward]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (validation || !contractAddress) return;
 
-    const deadlineMs = new Date(deadline).getTime();
-    if (deadlineMs <= Date.now()) {
-      // Clock read belongs in the event handler, not render.
-      window.alert("Deadline must be in the future.");
+    const submissionMs = new Date(submissionDeadline).getTime();
+    const revealMs = new Date(revealDeadline).getTime();
+    if (submissionMs <= Date.now() || revealMs <= submissionMs) {
+      window.alert("Deadlines must be in the future and reveal must be after submission.");
       return;
     }
 
-    const deadlineTs = BigInt(Math.floor(deadlineMs / 1000));
-    console.log("Creating bounty with", { title, rubric, deadlineTs, reward });
-    const value = reward.trim() === "" ? 0n : parseEther(reward.trim());
+    const submissionTs = BigInt(Math.floor(submissionMs / 1000));
+    const revealTs = BigInt(Math.floor(revealMs / 1000));
+    const value = parseEther(reward.trim());
     setCreatedId(null);
 
     try {
@@ -95,7 +94,7 @@ export function CreateBountyForm({ onCreated }: { onCreated?: (bountyId: bigint)
         address: contractAddress,
         abi: aiJudgeAbi,
         functionName: "createBounty",
-        args: [title.trim(), rubric.trim(), deadlineTs],
+        args: [title.trim(), rubric.trim(), submissionTs, revealTs],
         value,
         chainId: ritualChain.id,
       });
@@ -108,7 +107,7 @@ export function CreateBountyForm({ onCreated }: { onCreated?: (bountyId: bigint)
     <Card>
       <CardHeader
         title="Create a bounty"
-        subtitle="Fund a reward and define how submissions will be judged."
+        subtitle="Fund a reward and define commit/reveal windows."
       />
       <CardBody>
         {!isContractConfigured && (
@@ -138,11 +137,18 @@ export function CreateBountyForm({ onCreated }: { onCreated?: (bountyId: bigint)
           </Field>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Deadline">
+            <Field label="Submission deadline">
               <Input
                 type="datetime-local"
-                value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
+                value={submissionDeadline}
+                onChange={(e) => setSubmissionDeadline(e.target.value)}
+              />
+            </Field>
+            <Field label="Reveal deadline">
+              <Input
+                type="datetime-local"
+                value={revealDeadline}
+                onChange={(e) => setRevealDeadline(e.target.value)}
               />
             </Field>
             <Field label="Reward (RITUAL)" hint="Locked in the contract on create.">
@@ -169,17 +175,13 @@ export function CreateBountyForm({ onCreated }: { onCreated?: (bountyId: bigint)
             {tx.isBusy ? "Creating…" : "Create bounty"}
           </Button>
 
-          {!isConnected && (
-            <p className="text-xs text-zinc-500">Connect your wallet to create a bounty.</p>
-          )}
+          {!isConnected && <p className="text-xs text-zinc-500">Connect your wallet to create a bounty.</p>}
 
           <TxStatus state={tx.state} error={tx.error} hash={tx.hash} explorerBase={explorerBase} />
 
           {createdId !== null && (
             <Notice tone="green">
-              Bounty created with id{" "}
-              <span className="font-mono font-semibold">#{createdId.toString()}</span>. Loaded
-              below.
+              Bounty created with id <span className="font-mono font-semibold">#{createdId.toString()}</span>.
             </Notice>
           )}
         </form>

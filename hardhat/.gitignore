@@ -9,9 +9,11 @@
 
 # Hardhat Build Artifacts
 /artifacts
+/out
 
 # Hardhat compilation (v2) support directory
 /cache
+/cache_forge
 
 # Typechain output
 /types

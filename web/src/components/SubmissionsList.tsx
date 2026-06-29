@@ -24,8 +24,8 @@ export function SubmissionsList({
   return (
     <Card>
       <CardHeader
-        title="Submissions"
-        subtitle="All submissions are judged together after the deadline."
+        title="Commitments / revealed answers"
+        subtitle="Commitments hide answers until participants reveal after the submission deadline."
         action={<Badge tone="zinc">{count}</Badge>}
       />
       <CardBody className="space-y-3">
@@ -71,7 +71,9 @@ function SubmissionRow({
   });
 
   const submitter = data?.[0];
-  const answer = data?.[1];
+  const commitment = data?.[1];
+  const revealed = data?.[2];
+  const answer = data?.[3];
 
   return (
     <div
@@ -100,9 +102,16 @@ function SubmissionRow({
         </div>
       </div>
 
-      <p className="mt-2 whitespace-pre-wrap break-words text-sm text-zinc-200">
-        {answer ?? (isLoading ? "" : "-")}
-      </p>
+      <div className="mt-2 space-y-2 text-sm text-zinc-200">
+        <p className="break-all font-mono text-xs text-zinc-500">
+          {commitment ? `commitment: ${commitment}` : isLoading ? "" : "commitment: -"}
+        </p>
+        {revealed ? (
+          <p className="whitespace-pre-wrap break-words">{answer}</p>
+        ) : (
+          <p className="text-zinc-500">Answer hidden until this participant reveals.</p>
+        )}
+      </div>
 
       {ranking?.reason ? (
         <p className="mt-2 border-t border-white/5 pt-2 text-xs text-zinc-400">
