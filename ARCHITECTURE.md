@@ -91,10 +91,12 @@ The old workshop flow made every answer public immediately, so later participant
 
 The advanced track is implemented as an additive contract boundary that does **not** break the required commit-reveal flow:
 
-- `hardhat/contracts/EncryptedAIJudge.sol` stores encrypted submission metadata only.
+- `hardhat/contracts/AdvancedJudgingCoordinator.sol` coordinates reward escrow, batch judging requests, adapter callbacks, and owner finalization.
+- `hardhat/contracts/EncryptedSubmissionRegistry.sol` stores encrypted submission metadata only.
 - `hardhat/contracts/interfaces/IRitualJudgeAdapter.sol` defines the adapter boundary for a production Ritual TEE bridge or a local mock.
-- `hardhat/test/EncryptedAIJudgeAdvancedTrack.t.sol` proves the mock flow: encrypted submission, no plaintext storage, deadline gates, adapter-only result submission, and winner finalization after a valid result.
-- `docs/ADVANCED_RITUAL_TEE.md` contains the full markdown diagram, plaintext lifecycle, on-chain/off-chain storage split, TEE batch judging flow, fallback behavior, test plan, trust assumptions, limitations, and advanced reflection.
+- `hardhat/contracts/MockRitualTEE.sol` provides local mock fallback for the Ritual TEE adapter.
+- `hardhat/test/AdvancedJudgingCoordinator.t.sol` proves the modular mock flow: encrypted submission, no plaintext storage, bundle-hash verification, adapter-only result submission, and winner finalization after a valid result.
+- `docs/Advanced_Ritual_TEE.md` contains the full markdown diagram, plaintext lifecycle, on-chain/off-chain storage split, TEE batch judging flow, fallback behavior, test plan, trust assumptions, limitations, and advanced reflection.
 
 Short flow:
 
@@ -103,7 +105,7 @@ Client encrypts answer locally
 ↓
 Off-chain encrypted blob storage
 ↓
-EncryptedAIJudge stores commitment + URI/hash metadata only
+EncryptedSubmissionRegistry stores commitment + URI/hash metadata only
 ↓
 Owner requests one Ritual TEE batch judging job after deadline
 ↓

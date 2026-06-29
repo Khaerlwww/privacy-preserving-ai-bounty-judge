@@ -1,61 +1,80 @@
 # Privacy-Preserving AI Bounty Judge
 
-This repository extends the Ritual Chain workshop bounty judge into a secure commit-reveal bounty system. The original workshop flow stored plaintext submissions immediately, which allowed later participants to copy earlier ideas. The updated contract hides answers during the submission phase by accepting only commitment hashes, then verifies revealed answers after the submission deadline.
+A Ritual Chain workshop homework implementation with two compatible tracks:
 
-## Project Overview
+1. **Required Track:** commit-reveal bounty judging on any EVM chain.
+2. **Advanced Track:** Ritual-native hidden submissions using encrypted references, a modular TEE adapter boundary, one batch LLM judging flow, and human owner finalization.
 
-- `hardhat/contracts/AIJudge.sol` — production-quality required-track commit-reveal bounty contract.
-- `hardhat/contracts/EncryptedAIJudge.sol` — advanced-track encrypted-submission contract that stores ciphertext metadata only.
-- `hardhat/contracts/interfaces/IRitualJudgeAdapter.sol` — clean adapter boundary for Ritual TEE judging or local mock execution.
-- `hardhat/test/AIJudgeCommitReveal.t.sol` — Foundry tests for valid and invalid commit/reveal flows.
-- `hardhat/test/EncryptedAIJudgeAdvancedTrack.t.sol` — Foundry tests for hidden submissions, mock adapter results, and finalization.
-- `web/` — workshop frontend updated to create commit/reveal bounties, submit commitments, reveal answers, and batch revealed submissions for AI judging.
-- `ARCHITECTURE.md` — required-track architecture note and reflection response.
-- `docs/ADVANCED_RITUAL_TEE.md` — Ritual-native TEE architecture, markdown diagram, test plan, trust assumptions, and mock fallback behavior.
+The project is intentionally **not rewritten from scratch**. The existing Required Track remains in `AIJudge.sol`, while the Advanced Track is additive and modular.
 
-## Bounty Lifecycle
+## Repository Audit Summary
 
-1. **Create bounty** — the owner creates a bounty with a reward, rubric, submission deadline, and reveal deadline.
-2. **Submit commitment** — participants locally compute a commitment hash and submit only that hash on-chain.
-3. **Reveal answer** — after the submission deadline, participants reveal their exact answer and salt.
-4. **Verify reveal** — the contract recomputes the commitment and accepts only matching reveals.
-5. **Batch AI judging** — after the reveal deadline, the owner calls `judgeAll()` with one batch AI review payload built only from valid revealed answers.
-6. **Finalize winner** — after judging, the owner finalizes one revealed submission as the winner and the contract pays the reward once.
+### Contracts
 
-## Contract Architecture
+| File | Purpose | Status |
+|---|---|---|
+| `hardhat/contracts/AIJudge.sol` | Required Track commit-reveal flow | Preserved |
+| `hardhat/contracts/interfaces/IRitualJudgeAdapter.sol` | Adapter interface for Ritual TEE / mock execution | Added |
+| `hardhat/contracts/EncryptedSubmissionRegistry.sol` | Stores encrypted submission references/hashes/status only | Added |
+| `hardhat/contracts/AdvancedJudgingCoordinator.sol` | Advanced bounty lifecycle, bundle verification, result callback, finalization | Added |
+| `hardhat/contracts/MockRitualTEE.sol` | Local mock adapter for TEE batch judging result callbacks | Added |
+| `hardhat/contracts/utils/PrecompileConsumer.sol` | Workshop utility contract | Existing |
 
-The `AIJudge` contract tracks each bounty and submission with:
+### Tests
 
-```solidity
-struct Submission {
-    address submitter;
-    bytes32 commitment;
-    bool revealed;
-    string answer;
-}
+| File | Coverage |
+|---|---|
+| `hardhat/test/AIJudgeCommitReveal.t.sol` | Required Track commit/reveal/judge/finalize security tests |
+| `hardhat/test/AdvancedJudgingCoordinator.t.sol` | Modular Advanced Track registry/coordinator/mock TEE tests plus Required Track compatibility |
 
-struct Bounty {
-    address owner;
-    string title;
-    string rubric;
-    uint256 reward;
-    uint256 submissionDeadline;
-    uint256 revealDeadline;
-    bool judgingStarted;
-    bool judged;
-    bool finalized;
-    bytes aiReview;
-    uint256 winnerIndex;
-    uint256 revealedCount;
-    Submission[] submissions;
-}
+### Documentation
+
+| File | Purpose |
+|---|---|
+| `README.md` | Main lifecycle, commands, security, limitations |
+| `ARCHITECTURE.md` | Required + Advanced architecture note and reflection |
+| `docs/Advanced_Ritual_TEE.md` | Ritual TEE hidden submission architecture |
+| `docs/Architecture.md` | Modular contract architecture |
+| `docs/SequenceDiagram.md` | Required and Advanced sequence diagrams |
+| `docs/ThreatModel.md` | Threat model and mitigations |
+
+### Missing Advanced Track Features Found During Audit
+
+The repo already had Required Track commit-reveal. Missing pieces were the exact modular Advanced Track components requested by the spec:
+
+- `MockRitualTEE.sol`
+- `EncryptedSubmissionRegistry.sol`
+- `AdvancedJudgingCoordinator.sol`
+- richer final reveal bundle support: `revealedBundleHash/ref`, `rankingHash/ref`, `summaryHash/ref`
+- explicit bundle hash verification before TEE request
+- dedicated threat model and sequence diagram docs
+- tests proving modular adapter/coordinator/registry compatibility
+
+Those are now implemented.
+
+## Required Track Lifecycle
+
+File: `hardhat/contracts/AIJudge.sol`
+
+```text
+Owner creates bounty
+↓
+submitCommitment(bountyId, commitment)
+↓
+commitments stored
+↓
+submission closes
+↓
+revealAnswer(bountyId, answer, salt)
+↓
+commit verified
+↓
+judgeAll(bountyId, llmInput)
+↓
+finalizeWinner(bountyId, winnerIndex)
 ```
 
-Additional mappings enforce one commitment per participant and prevent exact duplicate commitment reuse per bounty.
-
-## Commit Generation
-
-Participants generate the commitment off-chain:
+Participants generate commitments off-chain:
 
 ```solidity
 bytes32 commitment = keccak256(
@@ -63,76 +82,144 @@ bytes32 commitment = keccak256(
 );
 ```
 
-Including `msg.sender` prevents another wallet from front-running or reusing a copied commitment. Including `bountyId` prevents replaying the same commitment across different bounties. The salt should be a private `bytes32` value kept secret until reveal.
+Including `msg.sender` prevents commitment theft/front-running. Including `bountyId` prevents replay across bounties. Only valid revealed submissions can win.
 
-## Reveal Verification
+## Advanced Track Lifecycle
 
-During the reveal phase, the participant calls:
+Files:
+
+- `AdvancedJudgingCoordinator.sol`
+- `EncryptedSubmissionRegistry.sol`
+- `IRitualJudgeAdapter.sol`
+- `MockRitualTEE.sol`
+
+```text
+Participant
+↓
+Encrypt answer client-side
+↓
+Encrypted payload
+↓
+IPFS / Ritual Secret Storage
+↓
+submit encrypted reference
+↓
+Smart contract stores metadata only
+↓
+Ritual TEE decrypts privately
+↓
+Batch LLM judges all submissions together
+↓
+Ranking + winner recommendation
+↓
+Owner finalizes explicitly
+```
+
+The Advanced Track contract storage includes only:
+
+```text
+bountyId
+participant
+commitment
+encryptedSubmissionReference
+submissionHash
+submissionStatus
+winner
+revealedBundleHash
+revealedBundleReference
+rankingHash / rankingReference
+summaryHash / summaryReference
+```
+
+It never stores plaintext answers, decrypted prompts, salts, or complete answer bundles.
+
+## Ritual TEE Explanation
+
+Plaintext exists only:
+
+1. on the participant device before encryption;
+2. temporarily inside Ritual TEE memory during private batch judging;
+3. optionally inside a post-judging reveal bundle if the bounty policy requires disclosure.
+
+Encrypted data travels as ciphertext through IPFS, Ritual Secret Storage, Arweave, or blob storage. The chain stores references and hashes. The TEE fetches ciphertexts, verifies `submissionHash` values, decrypts privately, builds one prompt containing all submissions and the rubric, sends that single batch to the LLM, and returns hash/reference-only results to the adapter callback.
+
+## Batch Judging
+
+The homework requires batch judging, not one LLM call per answer.
+
+Wrong:
+
+```text
+LLM(answer1)
+LLM(answer2)
+LLM(answer3)
+```
+
+Correct:
+
+```text
+BatchJudge([answer1, answer2, answer3])
+```
+
+`AdvancedJudgingCoordinator.requestBatchJudging()` verifies the registry-computed bundle hash and sends one request to `IRitualJudgeAdapter` with the total `submissionCount`.
+
+## Human In The Loop
+
+AI recommends. The owner finalizes.
+
+The adapter can call `receiveRitualJudgingResult()` with hashes/references and a `winnerIndex`, but it cannot pay the winner automatically. The owner must explicitly call:
 
 ```solidity
-revealAnswer(uint256 bountyId, string calldata answer, bytes32 salt)
+finalizeWinner(bountyId)
 ```
 
-The contract recomputes:
+This preserves human judgment for subjective bounty decisions.
 
-```solidity
-keccak256(abi.encodePacked(answer, salt, msg.sender, bountyId))
-```
+## Security Considerations
 
-If the recomputed hash does not match the stored commitment, the reveal reverts. A participant cannot reveal twice, reveal before the submission deadline, or reveal after the reveal deadline.
+| Threat | Mitigation |
+|---|---|
+| Duplicate commitment | participant index rejects multiple submissions |
+| Duplicate reveal | `revealed` flag in Required Track |
+| Early reveal | Required Track deadline gate |
+| Late reveal | Required Track reveal deadline gate |
+| Replay attack | commitments include `bountyId` |
+| Commitment theft/front-running | commitments include participant address |
+| Unauthorized judge | Required Track owner-only; Advanced Track adapter-only callback |
+| Unauthorized finalize | owner-only `finalizeWinner()` |
+| Invalid encrypted bundle | coordinator recomputes registry bundle hash |
+| Invalid revealed hash/reference | callback rejects zero hashes/empty references |
+| Auto transfer from AI | impossible; owner must finalize |
+| Double payout | `finalized` flag + reward zeroing before transfer |
 
-## AI Judging Workflow
+See `docs/ThreatModel.md` for the full threat model.
 
-`judgeAll(uint256 bountyId, bytes calldata llmInput)` is callable only by the bounty owner after the reveal phase is complete. The frontend/off-chain Ritual workflow prepares `llmInput` from valid revealed submissions only, so all submissions are judged in one batch request instead of one LLM call per answer. The contract stores the batch review bytes in `aiReview` and marks the bounty as judged. The AI result is advisory; the owner still chooses the final winner through `finalizeWinner()`.
+## Gas Considerations
 
-
-## Advanced Track: Ritual TEE Hidden Submissions
-
-This repo also includes an advanced-track design and contract boundary for Ritual-native hidden submissions:
-
-- `EncryptedAIJudge` accepts encrypted submission metadata only: participant address, commitment hash, encrypted answer URI, and ciphertext hash.
-- Plaintext answers are never sent to the contract and are never emitted in events.
-- `IRitualJudgeAdapter` represents the production bridge to Ritual TEE execution; the local Foundry suite uses `MockRitualJudgeAdapter` so tests can run without a live Ritual SDK job.
-- The intended Ritual flow decrypts every valid ciphertext inside a TEE, builds one prompt containing all answers and the rubric, asks the LLM to rank the full batch, then returns `resultHash`, `resultURI`, and `winnerIndex` to the contract.
-- `finalizeWinner()` can pay only after an authorized adapter has submitted a verifiable batch result.
-
-See [`docs/ADVANCED_RITUAL_TEE.md`](docs/ADVANCED_RITUAL_TEE.md) for the full architecture diagram, on-chain/off-chain storage split, plaintext lifecycle, trust assumptions, limitations, fallback behavior, and test plan.
-
-## Deployment
-
-From the Hardhat workspace:
-
-```bash
-cd hardhat
-npm install
-npx hardhat compile
-```
-
-Deploy with your preferred Hardhat script/module or integrate the contract address into the frontend via:
-
-```bash
-NEXT_PUBLIC_CONTRACT_ADDRESS=0x...
-```
-
-For Ritual Chain, configure RPC/private key through Hardhat variables or environment variables as defined in `hardhat/hardhat.config.ts`.
+- Required Track stores plaintext answers after reveal, which is simple but storage-expensive.
+- Advanced Track stores only references and hashes, reducing on-chain plaintext/storage footprint.
+- String references are kept for homework readability; production can store fixed-size CIDs/hashes for lower gas.
+- Bundle verification loops over submissions, so `MAX_SUBMISSIONS_PER_BOUNTY` is capped at 50 in the registry.
+- Payout uses Checks-Effects-Interactions.
 
 ## Testing
 
-Run the Foundry test suite:
+Run all Solidity tests:
 
 ```bash
 cd hardhat
 forge test -vvv
 ```
 
-Run Hardhat compilation:
+Run Hardhat compile and Solidity tests through Hardhat:
 
 ```bash
 cd hardhat
 npx hardhat compile
+npx hardhat test
 ```
 
-Run the frontend build:
+Run frontend build:
 
 ```bash
 cd web
@@ -140,49 +227,43 @@ npm install
 npm run build
 ```
 
-## Test Plan
+Implemented tests cover:
 
-The implemented Foundry suite covers:
+- Required Track commitment success;
+- duplicate commitment rejection;
+- reveal success;
+- invalid salt/answer rejection;
+- early/late/double reveal rejection;
+- unauthorized judging/finalization rejection;
+- successful batch judging and finalization;
+- encrypted reference submission;
+- plaintext-not-stored invariant;
+- invalid encrypted payload rejection;
+- bundle hash verification;
+- unauthorized adapter result rejection;
+- owner finalization after mock TEE result;
+- batch judging with all submissions together;
+- mock Ritual adapter behavior;
+- commit-reveal compatibility after adding Advanced Track.
 
-- successful commitment
-- duplicate commitment rejection
-- successful reveal
-- invalid salt rejection
-- invalid answer rejection
-- reveal before reveal phase rejection
-- reveal after deadline rejection
-- double reveal rejection
-- judge before reveal complete rejection
-- unauthorized judging rejection
-- successful judging
-- finalize before judging rejection
-- finalize success and payout
-- invalid winner index rejection
-- unrevealed winner rejection
-- encrypted submission acceptance
-- plaintext-not-stored invariant
-- invalid encrypted payload rejection
-- unauthorized Ritual result rejection
-- mock adapter batch judging request
-- advanced-track finalization after valid result
+## Known Limitations
 
-## Security Considerations
+- Required Track plaintext becomes public during reveal by design.
+- `MockRitualTEE` is a local mock and does not provide real TEE confidentiality.
+- Real Ritual TEE attestation verification is documented but not executed locally.
+- Off-chain ciphertext availability depends on the chosen storage layer.
+- Contracts cannot judge LLM reasoning quality; the owner must review before finalization.
+- A malicious or negligent owner can choose not to finalize even after a valid recommendation.
 
-- **Replay protection:** commitments include `bountyId`.
-- **Front-running protection:** commitments include `msg.sender`, so a copied commitment cannot be revealed by another wallet.
-- **Duplicate prevention:** each participant can commit only once per bounty and exact duplicate commitments are rejected.
-- **Invalid reveal protection:** the contract recomputes and compares the hash before storing answers.
-- **Phase enforcement:** commitment, reveal, judging, and finalization are gated by deadlines and state.
-- **Access control:** only the bounty owner can judge or finalize.
-- **Double execution protection:** judging and finalization can happen only once.
-- **Payout safety:** `finalizeWinner()` follows Checks-Effects-Interactions and zeroes reward before the external transfer.
-- **Large answer control:** answer length is capped to limit storage griefing.
+## Future Work For Real Ritual Integration
 
-## Assumptions and Limitations
+- Replace `MockRitualTEE` with a production Ritual adapter.
+- Verify TEE attestation/executor identity on callback.
+- Bind encryption keys/session keys to the exact TEE job.
+- Add client-side encryption UI helpers.
+- Store compact CIDs/hashes instead of full string references.
+- Add off-chain verifier script for bundle hash, result hash, ranking hash, and summary hash.
 
-- Plaintext answers become public during the reveal phase in the required commit-reveal track.
-- Participants must keep their answer and salt until the reveal phase; losing either makes the commitment unrevealable.
-- Required-track AI judging is represented by a single batch `llmInput`/review bytes payload. The required contract does not parse model output or automatically pay from AI output.
-- Advanced-track hidden submissions use an adapter-submitted `resultHash`/`resultURI`/`winnerIndex`; the contract still relies on the configured adapter for proof verification.
-- The human owner remains responsible for selecting/finalizing the final winner after reviewing the valid judging result.
-- For a stronger privacy model where answers stay hidden until after judging, see the Ritual-native TEE design in `docs/ADVANCED_RITUAL_TEE.md`.
+## Reflection
+
+In a bounty system, rules, deadlines, reward amounts, commitments, encrypted references, hashes, and final winner selection should be public so the process remains auditable. Participant answers, salts, decrypted prompts, and private model inputs should stay hidden until the appropriate judging or disclosure phase because early visibility invites copying and strategic plagiarism. AI should evaluate all eligible answers together in one batch and recommend a ranking based on the published rubric. The human bounty owner should verify the AI reasoning, TEE evidence, bundle hashes, and final recommendation before paying anyone. Smart contracts should enforce objective rules such as deadlines, eligibility, adapter authorization, valid indexes, and one-time payout. TEE execution improves confidentiality, but it still relies on correct key management, attestation, and off-chain data availability. The best design combines public auditability, private submissions, AI assistance, and explicit human accountability.
