@@ -53,6 +53,10 @@ contract AIJudgeCommitRevealTest is Test {
         );
     }
 
+    // ---------------------------------------------------------------------
+    // Submission phase
+    // ---------------------------------------------------------------------
+
     function testSuccessfulCommitment() public {
         bytes32 commitment = _commitment("answer one", _salt("alice"), alice);
 
@@ -104,6 +108,10 @@ contract AIJudgeCommitRevealTest is Test {
         vm.expectRevert(AIJudge.CommitmentAlreadyUsed.selector);
         judge.submitCommitment(bountyId, commitment);
     }
+
+    // ---------------------------------------------------------------------
+    // Reveal phase
+    // ---------------------------------------------------------------------
 
     function testNoCommitmentRevealReverts() public {
         vm.warp(SUBMISSION_DEADLINE);
@@ -200,6 +208,10 @@ contract AIJudgeCommitRevealTest is Test {
         vm.stopPrank();
     }
 
+    // ---------------------------------------------------------------------
+    // Batch judging
+    // ---------------------------------------------------------------------
+
     function testJudgeBeforeRevealCompleteReverts() public {
         _commitAs(alice, "answer one", _salt("alice"));
         vm.warp(SUBMISSION_DEADLINE);
@@ -256,6 +268,10 @@ contract AIJudgeCommitRevealTest is Test {
         judge.judgeAll(bountyId, bytes('{"winnerIndex":0}'));
         vm.stopPrank();
     }
+
+    // ---------------------------------------------------------------------
+    // Winner finalization and payout
+    // ---------------------------------------------------------------------
 
     function testUnauthorizedFinalizationReverts() public {
         _commitAndRevealAlice();
@@ -366,6 +382,10 @@ contract AIJudgeCommitRevealTest is Test {
         vm.expectRevert(AIJudge.WinnerNotRevealed.selector);
         judge.finalizeWinner(bountyId, 1);
     }
+
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
 
     function _commitAndRevealAlice() private {
         _commitAs(alice, "answer one", _salt("alice"));

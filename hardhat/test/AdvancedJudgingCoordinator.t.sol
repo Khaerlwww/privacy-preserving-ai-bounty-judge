@@ -44,6 +44,10 @@ contract AdvancedJudgingCoordinatorTest is Test {
         );
     }
 
+    // ---------------------------------------------------------------------
+    // Encrypted metadata submission
+    // ---------------------------------------------------------------------
+
     function testEncryptedReferenceSubmission() public {
         bytes32 commitment = _commitment("alice-answer", _salt("alice"), alice);
         bytes32 submissionHash = keccak256(bytes("ciphertext-alice"));
@@ -130,6 +134,10 @@ contract AdvancedJudgingCoordinatorTest is Test {
         );
     }
 
+    // ---------------------------------------------------------------------
+    // Batch judging request and adapter authorization
+    // ---------------------------------------------------------------------
+
     function testUnauthorizedJudgingAndInvalidBundleRejected() public {
         _submitEncrypted(alice, "alice-answer", "ipfs://encrypted/alice", "ciphertext-alice");
         vm.warp(SUBMISSION_DEADLINE);
@@ -206,6 +214,10 @@ contract AdvancedJudgingCoordinatorTest is Test {
             1
         );
     }
+
+    // ---------------------------------------------------------------------
+    // Result callback, human finalization, and compatibility
+    // ---------------------------------------------------------------------
 
     function testOwnerFinalizationAfterMockRitualAdapterResult() public {
         bytes32 jobId = _requestTwoSubmissionBatch();
@@ -302,6 +314,10 @@ contract AdvancedJudgingCoordinatorTest is Test {
         vm.prank(owner);
         jobId = coordinator.requestBatchJudging(bountyId, bundleHash);
     }
+
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
 
     function _submitEncrypted(
         address participant,

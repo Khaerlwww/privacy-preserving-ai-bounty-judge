@@ -111,7 +111,7 @@ Owner requests one Ritual TEE batch judging job after deadline
 ↓
 TEE decrypts all ciphertexts privately and builds one LLM prompt
 ↓
-Adapter submits resultHash + resultURI + winnerIndex
+Adapter submits result hashes/references + winnerIndex
 ↓
 Owner finalizes winner after reviewing the verifiable result
 ```

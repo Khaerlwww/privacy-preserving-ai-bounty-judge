@@ -1,6 +1,7 @@
 {
-  "name": "web",
+  "name": "privacy-preserving-ai-bounty-judge-web",
   "version": "0.1.0",
+  "description": "Next.js frontend for the Privacy-Preserving AI Bounty Judge commit-reveal workflow.",
   "private": true,
   "scripts": {
     "dev": "next dev",

@@ -1,0 +1,49 @@
+# Dependencies
+node_modules/
+.pnp/
+.pnp.*
+
+# Environment files
+.env
+.env.*
+!.env.example
+!*.env.example
+
+# Build outputs
+.next/
+out/
+dist/
+build/
+artifacts/
+cache/
+cache_forge/
+coverage/
+types/
+*.tsbuildinfo
+next-env.d.ts
+
+# Foundry / Hardhat
+broadcast/
+snapshots/
+.gas-snapshot
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-debug.log*
+
+# Local tooling
+.vercel/
+.DS_Store
+*.pem
+
+# Transient audit / runner scripts
+.tmp-*
+_check-*.js
+_check-*.mjs
+_probe-*.js
+_probe-*.mjs
+_debug-*.js
+_debug-*.mjs

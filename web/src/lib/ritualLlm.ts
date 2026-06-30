@@ -11,10 +11,10 @@ import { encodeAbiParameters, parseAbiParameters, stringToHex, type Address } fr
  * the signed result. `judgeAll(bountyId, llmInput)` forwards the `llmInput`
  * bytes we build here to that precompile.
  *
- * ⚠️ TODO(ritual-abi): The exact ABI layout the LLM precompile expects is not
- * yet publicly pinned down. The `"abi"` encoding below is a *best-effort*
- * struct layout. Keep this file isolated so that, once the real ABI is
- * published, only `RITUAL_LLM_REQUEST_PARAMS` / `encodeRequest` need to change.
+ * Note: the exact ABI layout the LLM precompile expects is not yet publicly
+ * pinned down. The `"abi"` encoding below is a *best-effort* struct layout.
+ * Keep this file isolated so that, once the real ABI is published, only the
+ * request parameter tuple and encoder need to change.
  *
  * For local UI development you can flip `ENCODING` to `"json"` to get a simple,
  * inspectable UTF-8 JSON payload (a safe mocked fallback that still produces
@@ -32,9 +32,6 @@ const ENCODING: "abi" | "json" = "abi";
 export const JUDGE_MODEL = "gpt-4o-mini";
 export const JUDGE_TEMPERATURE = 0.1;
 export const JUDGE_MAX_TOKENS = 1024;
-/** Temperature is sent as fixed-point (x1e6) because Solidity has no floats. */
-const TEMPERATURE_SCALE = 1_000_000n;
-
 export type JudgeSubmission = {
   index: number;
   submitter: string;

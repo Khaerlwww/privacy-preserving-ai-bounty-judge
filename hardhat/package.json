@@ -1,7 +1,15 @@
 {
-  "name": "hardhat",
+  "name": "privacy-preserving-ai-bounty-judge-contracts",
   "version": "1.0.0",
+  "description": "Hardhat and Foundry contracts for the Privacy-Preserving AI Bounty Judge assignment.",
   "type": "module",
+  "scripts": {
+    "compile": "hardhat compile && forge build",
+    "test": "forge test -vvv && hardhat test",
+    "test:forge": "forge test -vvv",
+    "test:hardhat": "hardhat test",
+    "node": "hardhat node --hostname 127.0.0.1 --port 8545"
+  },
   "devDependencies": {
     "@nomicfoundation/hardhat-ignition": "^3.1.7",
     "@nomicfoundation/hardhat-toolbox-viem": "^5.0.7",
